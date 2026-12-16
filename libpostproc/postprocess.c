@@ -839,7 +839,7 @@ void pp_free_mode(pp_mode *mode){
     av_free(mode);
 }
 
-static void reallocAlign(void **p, int size){
+static void reallocAlign(void **p, size_t size){
     av_free(*p);
     *p= av_mallocz(size);
 }
@@ -847,10 +847,18 @@ static void reallocAlign(void **p, int size){
 static void reallocBuffers(PPContext *c, int width, int height, int stride, int qpStride){
     int mbWidth = (width+15)>>4;
     int mbHeight= (height+15)>>4;
+    /* tempNoiseReducer() addresses the history as (y>>3)*256 + (x>>3) + 256
+     * with x up to the 8-aligned width, and touches the entries 256 before
+     * and after that, so it needs (rows + 2) rows of 256 plus every block
+     * column of the widest row. */
+    uint64_t pastEntries = 256 * ((uint64_t)((height + 7) >> 3) + 2) +
+                           (FFMAX(width, stride) >> 3) + 2 + 256;
     int i;
 
     c->stride= stride;
     c->qpStride= qpStride;
+    c->bufWidth= width;
+    c->bufHeight= height;
 
     reallocAlign((void **)&c->tempDst, stride*24+32);
     reallocAlign((void **)&c->tempSrc, stride*24);
@@ -862,7 +870,9 @@ static void reallocBuffers(PPContext *c, int width, int height, int stride, int 
     for(i=0; i<3; i++){
         //Note: The +17*1024 is just there so I do not have to worry about r/w over the end.
         reallocAlign((void **)&c->tempBlurred[i], stride*mbHeight*16 + 17*1024);
-        reallocAlign((void **)&c->tempBlurredPast[i], 256*((height+7)&(~7))/2 + 17*1024);//FIXME size
+        av_freep(&c->tempBlurredPast[i]);
+        if (pastEntries <= SIZE_MAX / sizeof(*c->tempBlurredPast[i]))
+            c->tempBlurredPast[i] = av_calloc(pastEntries, sizeof(*c->tempBlurredPast[i]));
     }
 
     reallocAlign((void **)&c->deintTemp, 2*width+32);
@@ -947,10 +957,17 @@ void  pp_postprocess(const uint8_t * src[3], const int srcStride[3],
     int absQPStride = FFABS(QPStride);
 
     // c->stride and c->QPStride are always positive
-    if(c->stride < minStride || c->qpStride < absQPStride)
-        reallocBuffers(c, width, height,
+    if(c->stride < minStride || c->qpStride < absQPStride ||
+       c->bufWidth < width || c->bufHeight < height)
+        reallocBuffers(c, FFMAX(width, c->bufWidth), FFMAX(height, c->bufHeight),
                        FFMAX(minStride, c->stride),
-                       FFMAX(c->qpStride, absQPStride));
+                       FFMAX3(c->qpStride, absQPStride, mbWidth + 2));
+
+    if (((mode->lumMode | mode->chromMode) & TEMP_NOISE_FILTER) &&
+        (!c->tempBlurredPast[0] || !c->tempBlurredPast[1] || !c->tempBlurredPast[2])) {
+        av_log(c, AV_LOG_ERROR, "Failed to allocate the temporal noise history\n");
+        return;
+    }
 
     if(!QP_store || (mode->lumMode & FORCE_QUANT)){
         int i;
