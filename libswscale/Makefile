@@ -27,5 +27,6 @@ SLIBOBJS-$(HAVE_GNU_WINDRES) += swscaleres.o
 
 TESTPROGS = colorspace                                                  \
             floatimg_cmp                                                \
+            odd_rgb_half_chroma                                         \
             pixdesc_query                                               \
             swscale                                                     \
