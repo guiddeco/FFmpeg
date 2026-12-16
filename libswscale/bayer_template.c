@@ -190,33 +190,105 @@
 #define rgb24toyv12_2x2(src, dstY, dstU, dstV, luma_stride, src_stride, rgb2yuv) \
     ff_rgb24toyv12(src, dstY, dstV, dstU, 2, 2, luma_stride, 0, src_stride, rgb2yuv)
 
+/**
+ * Build a 2x2 sample block for the last column of an odd-width row.
+ * The missing column to the right has the same Bayer phase as the column
+ * to the left, so mirror that one instead of reading past the row.
+ * src points at the last column, which must not be the first one.
+ */
+static void BAYER_RENAME(tail_block)(const uint8_t *src, int src_stride, uint8_t block[2 * 2 * BAYER_SIZEOF])
+{
+    int y, k;
+    for (y = 0; y < 2; y++) {
+        for (k = 0; k < BAYER_SIZEOF; k++) {
+            block[y * 2 * BAYER_SIZEOF + k]                = src[y * src_stride + k];
+            block[y * 2 * BAYER_SIZEOF + BAYER_SIZEOF + k] = src[y * src_stride - BAYER_SIZEOF + k];
+        }
+    }
+}
+
+static void BAYER_RENAME(rgb24_tail)(const uint8_t *src_col, int src_col_stride, uint8_t *dst_col, int dst_col_stride)
+{
+    uint8_t src[2 * 2 * BAYER_SIZEOF];
+    uint8_t dst[2 * 6];
+    const int src_stride = 2 * BAYER_SIZEOF;
+    const int dst_stride = 6;
+    int y, k;
+
+    BAYER_RENAME(tail_block)(src_col, src_col_stride, src);
+    BAYER_TO_RGB24_COPY
+    for (y = 0; y < 2; y++)
+        for (k = 0; k < 3; k++)
+            dst_col[y * dst_col_stride + k] = dst[y * dst_stride + k];
+}
+
+static void BAYER_RENAME(rgb48_tail)(const uint8_t *src_col, int src_col_stride, uint16_t *dst_col, int dst_col_stride)
+{
+    uint8_t src[2 * 2 * BAYER_SIZEOF];
+    uint16_t dst[2 * 6];
+    const int src_stride = 2 * BAYER_SIZEOF;
+    const int dst_stride = 6;
+    int y, k;
+
+    BAYER_RENAME(tail_block)(src_col, src_col_stride, src);
+    BAYER_TO_RGB48_COPY
+    for (y = 0; y < 2; y++)
+        for (k = 0; k < 3; k++)
+            dst_col[y * dst_col_stride + k] = dst[y * dst_stride + k];
+}
+
+static void BAYER_RENAME(yv12_tail)(const uint8_t *src_col, int src_col_stride, uint8_t *dstY, uint8_t *dstU, uint8_t *dstV, int luma_stride, int32_t *rgb2yuv)
+{
+    uint8_t src[2 * 2 * BAYER_SIZEOF];
+    uint8_t dst[12];
+    uint8_t lumaY[4], lumaU, lumaV;
+    const int src_stride = 2 * BAYER_SIZEOF;
+    const int dst_stride = 6;
+
+    BAYER_RENAME(tail_block)(src_col, src_col_stride, src);
+    BAYER_TO_RGB24_COPY
+    rgb24toyv12_2x2(dst, lumaY, &lumaU, &lumaV, 2, dst_stride, rgb2yuv);
+    dstY[0]           = lumaY[0];
+    dstY[luma_stride] = lumaY[2];
+    *dstU             = lumaU;
+    *dstV             = lumaV;
+}
+
 static void BAYER_RENAME(rgb24_copy)(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int width)
 {
     int i;
-    for (i = 0 ; i < width; i+= 2) {
+    for (i = 0 ; i < (width & ~1); i+= 2) {
         BAYER_TO_RGB24_COPY
         src += 2 * BAYER_SIZEOF;
         dst += 6;
     }
+    if (width & 1)
+        BAYER_RENAME(rgb24_tail)(src, src_stride, dst, dst_stride);
 }
 
 static void BAYER_RENAME(rgb24_interpolate)(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int width)
 {
     int i;
+    const int even_width = width & ~1;
 
     BAYER_TO_RGB24_COPY
     src += 2 * BAYER_SIZEOF;
     dst += 6;
 
-    for (i = 2 ; i < width - 2; i+= 2) {
+    for (i = 2 ; i < even_width - 2; i+= 2) {
         BAYER_TO_RGB24_INTERPOLATE
         src += 2 * BAYER_SIZEOF;
         dst += 6;
     }
 
-    if (width > 2) {
+    if (even_width > 2) {
         BAYER_TO_RGB24_COPY
+        src += 2 * BAYER_SIZEOF;
+        dst += 6;
     }
+
+    if (width & 1)
+        BAYER_RENAME(rgb24_tail)(src, src_stride, dst, dst_stride);
 }
 
 static void BAYER_RENAME(rgb48_copy)(const uint8_t *src, int src_stride, uint8_t *ddst, int dst_stride, int width)
@@ -225,32 +297,40 @@ static void BAYER_RENAME(rgb48_copy)(const uint8_t *src, int src_stride, uint8_t
     int i;
 
     dst_stride /= 2;
-    for (i = 0 ; i < width; i+= 2) {
+    for (i = 0 ; i < (width & ~1); i+= 2) {
         BAYER_TO_RGB48_COPY
         src += 2 * BAYER_SIZEOF;
         dst += 6;
     }
+    if (width & 1)
+        BAYER_RENAME(rgb48_tail)(src, src_stride, dst, dst_stride);
 }
 
 static void BAYER_RENAME(rgb48_interpolate)(const uint8_t *src, int src_stride, uint8_t *ddst, int dst_stride, int width)
 {
     uint16_t *dst = (uint16_t *)ddst;
     int i;
+    const int even_width = width & ~1;
 
     dst_stride /= 2;
     BAYER_TO_RGB48_COPY
     src += 2 * BAYER_SIZEOF;
     dst += 6;
 
-    for (i = 2 ; i < width - 2; i+= 2) {
+    for (i = 2 ; i < even_width - 2; i+= 2) {
         BAYER_TO_RGB48_INTERPOLATE
         src += 2 * BAYER_SIZEOF;
         dst += 6;
     }
 
-    if (width > 2) {
+    if (even_width > 2) {
         BAYER_TO_RGB48_COPY
+        src += 2 * BAYER_SIZEOF;
+        dst += 6;
     }
+
+    if (width & 1)
+        BAYER_RENAME(rgb48_tail)(src, src_stride, dst, dst_stride);
 }
 
 static void BAYER_RENAME(yv12_copy)(const uint8_t *src, int src_stride, uint8_t *dstY, uint8_t *dstU, uint8_t *dstV, int luma_stride, int width, int32_t *rgb2yuv)
@@ -258,7 +338,7 @@ static void BAYER_RENAME(yv12_copy)(const uint8_t *src, int src_stride, uint8_t 
     uint8_t dst[12];
     const int dst_stride = 6;
     int i;
-    for (i = 0 ; i < width; i+= 2) {
+    for (i = 0 ; i < (width & ~1); i+= 2) {
         BAYER_TO_RGB24_COPY
         rgb24toyv12_2x2(dst, dstY, dstU, dstV, luma_stride, dst_stride, rgb2yuv);
         src  += 2 * BAYER_SIZEOF;
@@ -266,6 +346,8 @@ static void BAYER_RENAME(yv12_copy)(const uint8_t *src, int src_stride, uint8_t 
         dstU++;
         dstV++;
     }
+    if (width & 1)
+        BAYER_RENAME(yv12_tail)(src, src_stride, dstY, dstU, dstV, luma_stride, rgb2yuv);
 }
 
 static void BAYER_RENAME(yv12_interpolate)(const uint8_t *src, int src_stride, uint8_t *dstY, uint8_t *dstU, uint8_t *dstV, int luma_stride, int width, int32_t *rgb2yuv)
@@ -273,6 +355,7 @@ static void BAYER_RENAME(yv12_interpolate)(const uint8_t *src, int src_stride, u
     uint8_t dst[12];
     const int dst_stride = 6;
     int i;
+    const int even_width = width & ~1;
 
     BAYER_TO_RGB24_COPY
     rgb24toyv12_2x2(dst, dstY, dstU, dstV, luma_stride, dst_stride, rgb2yuv);
@@ -281,7 +364,7 @@ static void BAYER_RENAME(yv12_interpolate)(const uint8_t *src, int src_stride, u
     dstU++;
     dstV++;
 
-    for (i = 2 ; i < width - 2; i+= 2) {
+    for (i = 2 ; i < even_width - 2; i+= 2) {
         BAYER_TO_RGB24_INTERPOLATE
         rgb24toyv12_2x2(dst, dstY, dstU, dstV, luma_stride, dst_stride, rgb2yuv);
         src  += 2 * BAYER_SIZEOF;
@@ -290,10 +373,17 @@ static void BAYER_RENAME(yv12_interpolate)(const uint8_t *src, int src_stride, u
         dstV++;
     }
 
-    if (width > 2) {
+    if (even_width > 2) {
         BAYER_TO_RGB24_COPY
         rgb24toyv12_2x2(dst, dstY, dstU, dstV, luma_stride, dst_stride, rgb2yuv);
+        src  += 2 * BAYER_SIZEOF;
+        dstY += 2;
+        dstU++;
+        dstV++;
     }
+
+    if (width & 1)
+        BAYER_RENAME(yv12_tail)(src, src_stride, dstY, dstU, dstV, luma_stride, rgb2yuv);
 }
 
 #undef S

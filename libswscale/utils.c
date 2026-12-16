@@ -1400,6 +1400,11 @@ av_cold int sws_init_context(SwsContext *c, SwsFilter *srcFilter,
                srcW, srcH, dstW, dstH);
         return AVERROR(EINVAL);
     }
+    if (isBayer(srcFormat) && srcW < 2) {
+        av_log(c, AV_LOG_ERROR, "Bayer input width %d is too small, at least 2 is required\n",
+               srcW);
+        return AVERROR(EINVAL);
+    }
     if (flags & SWS_FAST_BILINEAR) {
         if (srcW < 8 || dstW < 8) {
             flags ^= SWS_FAST_BILINEAR | SWS_BILINEAR;
