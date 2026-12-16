@@ -937,6 +937,13 @@ static int scale_internal(SwsContext *c,
         return scale_cascaded(c, srcSlice, srcStride, srcSliceY, srcSliceH,
                               dstSlice, dstStride, dstSliceY, dstSliceH);
 
+    /* A cascaded context has no scaler of its own to fall back on. */
+    if (c->cascaded_context[0]) {
+        av_log(c, AV_LOG_ERROR, "Slice parameters %d, %d are not supported by this conversion\n",
+               srcSliceY, srcSliceH);
+        return AVERROR(EINVAL);
+    }
+
     if (!srcSliceY && (c->flags & SWS_BITEXACT) && c->dither == SWS_DITHER_ED && c->dither_error[0])
         for (i = 0; i < 4; i++)
             memset(c->dither_error[i], 0, sizeof(c->dither_error[0][0]) * (c->dstW+2));

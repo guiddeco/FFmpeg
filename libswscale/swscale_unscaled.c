@@ -1307,7 +1307,10 @@ static int bayer_to_rgb24_wrapper(SwsContext *c, const uint8_t* src[], int srcSt
     default: return 0;
     }
 
-    av_assert0(srcSliceH > 1);
+    if (srcSliceH < 2) {
+        av_log(c, AV_LOG_ERROR, "Bayer slice height %d is less than 2\n", srcSliceH);
+        return AVERROR(EINVAL);
+    }
 
     copy(srcPtr, srcStride[0], dstPtr, dstStride[0], c->srcW);
     srcPtr += 2 * srcStride[0];
@@ -1356,7 +1359,10 @@ static int bayer_to_rgb48_wrapper(SwsContext *c, const uint8_t* src[], int srcSt
     default: return 0;
     }
 
-    av_assert0(srcSliceH > 1);
+    if (srcSliceH < 2) {
+        av_log(c, AV_LOG_ERROR, "Bayer slice height %d is less than 2\n", srcSliceH);
+        return AVERROR(EINVAL);
+    }
 
     copy(srcPtr, srcStride[0], dstPtr, dstStride[0], c->srcW);
     srcPtr += 2 * srcStride[0];
@@ -1407,7 +1413,10 @@ static int bayer_to_yv12_wrapper(SwsContext *c, const uint8_t* src[], int srcStr
     default: return 0;
     }
 
-    av_assert0(srcSliceH > 1);
+    if (srcSliceH < 2) {
+        av_log(c, AV_LOG_ERROR, "Bayer slice height %d is less than 2\n", srcSliceH);
+        return AVERROR(EINVAL);
+    }
 
     copy(srcPtr, srcStride[0], dstY, dstU, dstV, dstStride[0], c->srcW, c->input_rgb2yuv_table);
     srcPtr += 2 * srcStride[0];
