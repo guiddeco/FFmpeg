@@ -1554,8 +1554,11 @@ static av_always_inline void
 yuv2rgb_write(uint8_t *_dest, int i, int Y1, int Y2,
               unsigned A1, unsigned A2,
               const void *_r, const void *_g, const void *_b, int y,
-              enum AVPixelFormat target, int hasAlpha)
+              enum AVPixelFormat target, int hasAlpha, int dstW)
 {
+    /* The last pair of an odd-width row has only one pixel in the buffer. */
+    const int write2 = i * 2 + 1 < dstW;
+
     if (target == AV_PIX_FMT_ARGB || target == AV_PIX_FMT_RGBA ||
         target == AV_PIX_FMT_ABGR || target == AV_PIX_FMT_BGRA) {
         uint32_t *dest = (uint32_t *) _dest;
@@ -1567,14 +1570,16 @@ yuv2rgb_write(uint8_t *_dest, int i, int Y1, int Y2,
         int sh = hasAlpha ? ((target == AV_PIX_FMT_RGB32_1 || target == AV_PIX_FMT_BGR32_1) ? 0 : 24) : 0;
 
         dest[i * 2 + 0] = r[Y1] + g[Y1] + b[Y1] + (hasAlpha ? A1 << sh : 0);
-        dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2] + (hasAlpha ? A2 << sh : 0);
+        if (write2)
+            dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2] + (hasAlpha ? A2 << sh : 0);
 #else
         if (hasAlpha) {
             int sh = (target == AV_PIX_FMT_RGB32_1 || target == AV_PIX_FMT_BGR32_1) ? 0 : 24;
 
             av_assert2((((r[Y1] + g[Y1] + b[Y1]) >> sh) & 0xFF) == 0);
             dest[i * 2 + 0] = r[Y1] + g[Y1] + b[Y1] + (A1 << sh);
-            dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2] + (A2 << sh);
+            if (write2)
+                dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2] + (A2 << sh);
         } else {
 #if defined(ASSERT_LEVEL) && ASSERT_LEVEL > 1
             int sh = (target == AV_PIX_FMT_RGB32_1 || target == AV_PIX_FMT_BGR32_1) ? 0 : 24;
@@ -1582,7 +1587,8 @@ yuv2rgb_write(uint8_t *_dest, int i, int Y1, int Y2,
             av_assert2((((r[Y1] + g[Y1] + b[Y1]) >> sh) & 0xFF) == 0xFF);
 #endif
             dest[i * 2 + 0] = r[Y1] + g[Y1] + b[Y1];
-            dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2];
+            if (write2)
+                dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2];
         }
 #endif
     } else if (target == AV_PIX_FMT_RGB24 || target == AV_PIX_FMT_BGR24) {
@@ -1597,9 +1603,11 @@ yuv2rgb_write(uint8_t *_dest, int i, int Y1, int Y2,
         dest[i * 6 + 0] = r_b[Y1];
         dest[i * 6 + 1] =   g[Y1];
         dest[i * 6 + 2] = b_r[Y1];
-        dest[i * 6 + 3] = r_b[Y2];
-        dest[i * 6 + 4] =   g[Y2];
-        dest[i * 6 + 5] = b_r[Y2];
+        if (write2) {
+            dest[i * 6 + 3] = r_b[Y2];
+            dest[i * 6 + 4] =   g[Y2];
+            dest[i * 6 + 5] = b_r[Y2];
+        }
 #undef r_b
 #undef b_r
     } else if (target == AV_PIX_FMT_RGB565 || target == AV_PIX_FMT_BGR565 ||
@@ -1635,14 +1643,16 @@ yuv2rgb_write(uint8_t *_dest, int i, int Y1, int Y2,
         }
 
         dest[i * 2 + 0] = r[Y1 + dr1] + g[Y1 + dg1] + b[Y1 + db1];
-        dest[i * 2 + 1] = r[Y2 + dr2] + g[Y2 + dg2] + b[Y2 + db2];
+        if (write2)
+            dest[i * 2 + 1] = r[Y2 + dr2] + g[Y2 + dg2] + b[Y2 + db2];
     } else if (target == AV_PIX_FMT_X2RGB10 || target == AV_PIX_FMT_X2BGR10) {
         uint32_t *dest = (uint32_t *) _dest;
         const uint32_t *r = (const uint32_t *) _r;
         const uint32_t *g = (const uint32_t *) _g;
         const uint32_t *b = (const uint32_t *) _b;
         dest[i * 2 + 0] = r[Y1] + g[Y1] + b[Y1];
-        dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2];
+        if (write2)
+            dest[i * 2 + 1] = r[Y2] + g[Y2] + b[Y2];
     } else /* 8/4 bits */ {
         uint8_t *dest = (uint8_t *) _dest;
         const uint8_t *r = (const uint8_t *) _r;
@@ -1671,7 +1681,8 @@ yuv2rgb_write(uint8_t *_dest, int i, int Y1, int Y2,
                     ((r[Y2 + dr2] + g[Y2 + dg2] + b[Y2 + db2]) << 4);
         } else {
             dest[i * 2 + 0] = r[Y1 + dr1] + g[Y1 + dg1] + b[Y1 + db1];
-            dest[i * 2 + 1] = r[Y2 + dr2] + g[Y2 + dg2] + b[Y2 + db2];
+            if (write2)
+                dest[i * 2 + 1] = r[Y2 + dr2] + g[Y2 + dg2] + b[Y2 + db2];
         }
     }
 }
@@ -1726,7 +1737,7 @@ yuv2rgb_X_c_template(SwsContext *c, const int16_t *lumFilter,
         b =  c->table_bU[U + YUVRGB_TABLE_HEADROOM];
 
         yuv2rgb_write(dest, i, Y1, Y2, hasAlpha ? A1 : 0, hasAlpha ? A2 : 0,
-                      r, g, b, y, target, hasAlpha);
+                      r, g, b, y, target, hasAlpha, dstW);
     }
 }
 
@@ -1766,7 +1777,7 @@ yuv2rgb_2_c_template(SwsContext *c, const int16_t *buf[2],
         }
 
         yuv2rgb_write(dest, i, Y1, Y2, hasAlpha ? A1 : 0, hasAlpha ? A2 : 0,
-                      r, g, b, y, target, hasAlpha);
+                      r, g, b, y, target, hasAlpha, dstW);
     }
 }
 
@@ -1799,7 +1810,7 @@ yuv2rgb_1_c_template(SwsContext *c, const int16_t *buf0,
             }
 
             yuv2rgb_write(dest, i, Y1, Y2, hasAlpha ? A1 : 0, hasAlpha ? A2 : 0,
-                          r, g, b, y, target, hasAlpha);
+                          r, g, b, y, target, hasAlpha, dstW);
         }
     } else {
         const int16_t *ubuf1 = ubuf[1], *vbuf1 = vbuf[1];
@@ -1821,7 +1832,7 @@ yuv2rgb_1_c_template(SwsContext *c, const int16_t *buf0,
             }
 
             yuv2rgb_write(dest, i, Y1, Y2, hasAlpha ? A1 : 0, hasAlpha ? A2 : 0,
-                          r, g, b, y, target, hasAlpha);
+                          r, g, b, y, target, hasAlpha, dstW);
         }
     }
 }

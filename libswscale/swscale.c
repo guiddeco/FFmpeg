@@ -487,9 +487,10 @@ static int swscale(SwsContext *c, const uint8_t *src[],
             c->chrDither8 = ff_dither_8x8_128[chrDstY & 7];
             c->lumDither8 = ff_dither_8x8_128[dstY    & 7];
         }
-        if (dstY >= c->dstH - 2) {
+        if (dstY >= c->dstH - 2 || c->dstW < 8) {
             /* hmm looks like we can't use MMX here without overwriting
-             * this array's tail */
+             * this array's tail; it stores 8 pixels at a time, so the
+             * overhang only fits inside the next two lines if dstW >= 8 */
             ff_sws_init_output_funcs(c, &yuv2plane1, &yuv2planeX, &yuv2nv12cX,
                                      &yuv2packed1, &yuv2packed2, &yuv2packedX, &yuv2anyX);
             use_mmx_vfilter= 0;
