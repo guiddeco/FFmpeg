@@ -394,6 +394,8 @@ apply_noise_main:
     shl    noiseq, 3
     pxor       m5, m5
     neg    countq
+    cmp    countq, -mmsize
+    jg .tail
 .loop:
     mova       m1, [q_filtq + countq]
     movu       m3, [noiseq + NOISE_TABLE + 1*mmsize]
@@ -423,7 +425,31 @@ apply_noise_main:
     movu    [Yq + 2*countq], m6
     movu    [Yq + 2*countq + mmsize], m7
     add    countq, mmsize
-    jl      .loop
+    cmp    countq, -mmsize
+    jle     .loop
+.tail:
+    test   countq, countq
+    jz .end
+.tail_loop:
+    movss      m1, [q_filtq + countq]
+    movq       m3, [noiseq + NOISE_TABLE + 1*mmsize]
+    punpckldq  m1, m1
+    mulps      m1, m3
+    movss      m3, [s_mq + countq]
+    punpckldq  m3, m3
+    pcmpeqd    m6, m3, m5
+    mulps      m3, m0
+    pand       m1, m6
+    movq       m6, [Yq + 2*countq]
+    addps      m3, m1
+    addps      m6, m3
+    movq    [Yq + 2*countq], m6
+    shufps     m0, m0, q1032
+    add    noiseq, 8
+    and    noiseq, 0x1ff<<3
+    add    countq, 4
+    jl .tail_loop
+.end:
     RET
 
 INIT_XMM sse

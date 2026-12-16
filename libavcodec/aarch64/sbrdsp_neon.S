@@ -275,6 +275,8 @@ endfunc
         sxtw            x5, w5
         movrel          x7, X(ff_sbr_noise_table)
         add             x3, x3, #1
+        cmp             x5, #2
+        b.lt            2f
 1:      and             x3, x3, #0x1ff
         add             x8, x7, x3, lsl #3
         add             x3, x3, #2
@@ -290,8 +292,24 @@ endfunc
         fcmeq           v7.4S, v3.4S, #0
         bif             v2.16B, v6.16B, v7.16B
         st1             {v2.4S}, [x0], #16
-        subs            x5, x5, #2
-        b.gt            1b
+        sub             x5, x5, #2
+        cmp             x5, #2
+        b.ge            1b
+2:      cmp             x5, #1
+        b.lt            3f
+        and             x3, x3, #0x1ff
+        add             x8, x7, x3, lsl #3
+        ld1             {v2.2S}, [x0]
+        ld1r            {v3.2S}, [x1]
+        ld1r            {v4.2S}, [x2]
+        ld1             {v5.2S}, [x8]
+        mov             v6.8B, v2.8B
+        fmla            v6.2S, v1.2S, v3.2S
+        fmla            v2.2S, v5.2S, v4.2S
+        fcmeq           v7.2S, v3.2S, #0
+        bif             v2.8B, v6.8B, v7.8B
+        st1             {v2.2S}, [x0]
+3:
 .endm
 
 function ff_sbr_hf_apply_noise_0_neon, export=1
