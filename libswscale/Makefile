@@ -25,7 +25,8 @@ SHLIBOBJS                    += log2_tab.o
 # Windows resource file
 SLIBOBJS-$(HAVE_GNU_WINDRES) += swscaleres.o
 
-TESTPROGS = colorspace                                                  \
+TESTPROGS = bayer_short_frame                                          \
+            colorspace                                                  \
             floatimg_cmp                                                \
             pixdesc_query                                               \
             swscale                                                     \
