@@ -166,6 +166,8 @@ typedef struct PPContext{
 
     int qpStride; ///<size of qp buffers (needed to realloc them if needed)
     int stride;   ///<size of some buffers (needed to realloc them if needed)
+    int bufWidth;  ///<width the buffers were sized for (needed to realloc them if needed)
+    int bufHeight; ///<height the buffers were sized for (needed to realloc them if needed)
 
     int hChromaSubSample;
     int vChromaSubSample;
