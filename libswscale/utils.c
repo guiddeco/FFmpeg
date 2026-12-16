@@ -284,7 +284,7 @@ void ff_shuffle_filter_coefficients(SwsContext *c, int *filterPos, int filterSiz
     int cpu_flags = av_get_cpu_flags();
     if (EXTERNAL_AVX2_FAST(cpu_flags) && !(cpu_flags & AV_CPU_FLAG_SLOW_GATHER)) {
         if ((c->srcBpc == 8) && (c->dstBpc <= 14)){
-            if (dstW % 16 == 0){
+            if (dstW % 16 == 0 && filterSize % 4 == 0){
                 if (filter != NULL){
                     for (i = 0; i < dstW; i += 8){
                         FFSWAP(int, filterPos[i + 2], filterPos[i+4]);
@@ -378,7 +378,8 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
                               int dstW, int filterAlign, int one,
                               int flags, int cpu_flags,
                               SwsVector *srcFilter, SwsVector *dstFilter,
-                              double param[2], int srcPos, int dstPos)
+                              double param[2], int srcPos, int dstPos,
+                              int is_horizontal)
 {
     int i;
     int filterSize;
@@ -720,6 +721,19 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
                 av_assert0((*filterPos)[i] + j < srcW || !filter[i * filterSize + j]);
             }
         }
+    }
+
+    /* The horizontal scalers load every tap from the source row, including
+     * zero ones, so the filter must not be wider than the row. Every
+     * filterPos is 0 here and the taps past srcW are zero. */
+    if (is_horizontal && filterSize > srcW) {
+        for (i = 0; i < dstW; i++) {
+            av_assert0((*filterPos)[i] == 0);
+            memmove(filter + i * srcW, filter + i * filterSize,
+                    srcW * sizeof(*filter));
+        }
+        filterSize     = srcW;
+        *outFilterSize = srcW;
     }
 
     // Note the +1 is for the MMX scaler which reads over the end
@@ -1834,7 +1848,7 @@ av_cold int sws_init_context(SwsContext *c, SwsFilter *srcFilter,
                            cpu_flags, srcFilter->lumH, dstFilter->lumH,
                            c->param,
                            get_local_pos(c, 0, 0, 0),
-                           get_local_pos(c, 0, 0, 0))) < 0)
+                           get_local_pos(c, 0, 0, 0), 1)) < 0)
                 goto fail;
             ff_shuffle_filter_coefficients(c, c->hLumFilterPos, c->hLumFilterSize, c->hLumFilter, dstW);
             if ((ret = initFilter(&c->hChrFilter, &c->hChrFilterPos,
@@ -1844,7 +1858,7 @@ av_cold int sws_init_context(SwsContext *c, SwsFilter *srcFilter,
                            cpu_flags, srcFilter->chrH, dstFilter->chrH,
                            c->param,
                            get_local_pos(c, c->chrSrcHSubSample, c->src_h_chr_pos, 0),
-                           get_local_pos(c, c->chrDstHSubSample, c->dst_h_chr_pos, 0))) < 0)
+                           get_local_pos(c, c->chrDstHSubSample, c->dst_h_chr_pos, 0), 1)) < 0)
                 goto fail;
             ff_shuffle_filter_coefficients(c, c->hChrFilterPos, c->hChrFilterSize, c->hChrFilter, c->chrDstW);
         }
@@ -1862,7 +1876,7 @@ av_cold int sws_init_context(SwsContext *c, SwsFilter *srcFilter,
                        cpu_flags, srcFilter->lumV, dstFilter->lumV,
                        c->param,
                        get_local_pos(c, 0, 0, 1),
-                       get_local_pos(c, 0, 0, 1))) < 0)
+                       get_local_pos(c, 0, 0, 1), 0)) < 0)
             goto fail;
         if ((ret = initFilter(&c->vChrFilter, &c->vChrFilterPos, &c->vChrFilterSize,
                        c->chrYInc, c->chrSrcH, c->chrDstH,
@@ -1871,7 +1885,7 @@ av_cold int sws_init_context(SwsContext *c, SwsFilter *srcFilter,
                        cpu_flags, srcFilter->chrV, dstFilter->chrV,
                        c->param,
                        get_local_pos(c, c->chrSrcVSubSample, c->src_v_chr_pos, 1),
-                       get_local_pos(c, c->chrDstVSubSample, c->dst_v_chr_pos, 1))) < 0)
+                       get_local_pos(c, c->chrDstVSubSample, c->dst_v_chr_pos, 1), 0)) < 0)
 
             goto fail;
 
