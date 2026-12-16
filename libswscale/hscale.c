@@ -204,11 +204,17 @@ static int chr_convert(SwsContext *c, SwsFilterDescriptor *desc, int sliceY, int
     int srcW = AV_CEIL_RSHIFT(desc->src->width, desc->src->h_chr_sub_sample);
     ColorContext * instance = desc->instance;
     uint32_t * pal = instance->pal;
+    const AVPixFmtDescriptor *fmt_desc = av_pix_fmt_desc_get(c->srcFormat);
+    int step = fmt_desc->comp[0].step;
+    /* Half chroma readers average pixels 2*i and 2*i+1; for an odd width the
+     * last sample is read from a copy of the last pixel so that it does not
+     * read past the source row. */
+    int odd_half = c->chrToYV12_half && (desc->src->width & 1);
 
     int sp0 = (sliceY - (desc->src->plane[0].sliceY >> desc->src->v_chr_sub_sample)) << desc->src->v_chr_sub_sample;
     int sp1 = sliceY - desc->src->plane[1].sliceY;
 
-    int i;
+    int i, k;
 
     desc->dst->plane[1].sliceY = sliceY;
     desc->dst->plane[1].sliceH = sliceH;
@@ -223,7 +229,24 @@ static int chr_convert(SwsContext *c, SwsFilterDescriptor *desc, int sliceY, int
 
         uint8_t * dst1 = desc->dst->plane[1].line[i];
         uint8_t * dst2 = desc->dst->plane[2].line[i];
-        if (c->chrToYV12) {
+        if (c->chrToYV12 && odd_half) {
+            DECLARE_ALIGNED(16, uint8_t, last[3][16]);
+            const uint8_t *last_src[3] = { NULL };
+            int last_x = desc->src->width - 1;
+
+            av_assert1(step > 0 && step <= 8);
+
+            for (k = 0; k < 3; k++) {
+                if (!src[k])
+                    continue;
+                memcpy(last[k],        src[k] + last_x * step, step);
+                memcpy(last[k] + step, src[k] + last_x * step, step);
+                last_src[k] = last[k];
+            }
+            c->chrToYV12(dst1, dst2, src[0], src[1], src[2], srcW - 1, pal);
+            c->chrToYV12(dst1 + (srcW - 1) * 2, dst2 + (srcW - 1) * 2,
+                         last_src[0], last_src[1], last_src[2], 1, pal);
+        } else if (c->chrToYV12) {
             c->chrToYV12(dst1, dst2, src[0], src[1], src[2], srcW, pal);
         } else if (c->readChrPlanar) {
             c->readChrPlanar(dst1, dst2, src, srcW, c->input_rgb2yuv_table);

@@ -1261,7 +1261,10 @@ av_cold void ff_sws_init_input_funcs(SwsContext *c)
         c->chrToYV12 = y210le_UV_c;
         break;
     }
+    c->chrToYV12_half = 0;
     if (c->chrSrcHSubSample) {
+        void (*chr_full)(uint8_t *, uint8_t *, const uint8_t *, const uint8_t *,
+                         const uint8_t *, int, uint32_t *) = c->chrToYV12;
         switch (srcFormat) {
         case AV_PIX_FMT_RGBA64BE:
             c->chrToYV12 = rgb64BEToUV_half_c;
@@ -1352,6 +1355,7 @@ av_cold void ff_sws_init_input_funcs(SwsContext *c)
             c->chrToYV12 = bgr30leToUV_half_c;
             break;
         }
+        c->chrToYV12_half = c->chrToYV12 != chr_full;
     } else {
         switch (srcFormat) {
         case AV_PIX_FMT_RGBA64BE:

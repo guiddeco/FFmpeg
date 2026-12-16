@@ -571,6 +571,8 @@ typedef struct SwsContext {
     void (*chrToYV12)(uint8_t *dstU, uint8_t *dstV,
                       const uint8_t *src1, const uint8_t *src2, const uint8_t *src3,
                       int width, uint32_t *pal);
+    /// chrToYV12 reads two source pixels per chroma sample (pixels 2*i and 2*i+1).
+    int chrToYV12_half;
 
     /**
      * Functions to read planar input, such as planar RGB, and convert
