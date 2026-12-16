@@ -225,8 +225,9 @@ static void test_hf_apply_noise(const SBRDSPContext *sbrdsp)
     LOCAL_ALIGNED_16(INTFLOAT, ref, [128], [2]);
     LOCAL_ALIGNED_16(INTFLOAT, dst0, [128], [2]);
     LOCAL_ALIGNED_16(INTFLOAT, dst1, [128], [2]);
+    static const int m_maxes[] = { 128, 1, 2, 3, 5, 45, 47 };
     int noise = 0x2a;
-    int i, j;
+    int i, j, k;
 
     declare_func(void, INTFLOAT (*Y)[2], const AAC_FLOAT *s_m,
                        const AAC_FLOAT *q_filt, int noise,
@@ -239,12 +240,14 @@ static void test_hf_apply_noise(const SBRDSPContext *sbrdsp)
     for (i = 0; i < 4; i++) {
         if (check_func(sbrdsp->hf_apply_noise[i], "hf_apply_noise_%d", i)) {
             for (j = 0; j < 2; j++) {
-                memcpy(dst0, ref, 128 * 2 * sizeof(INTFLOAT));
-                memcpy(dst1, ref, 128 * 2 * sizeof(INTFLOAT));
-                call_ref(dst0, s_m, q_filt, noise, j, 128);
-                call_new(dst1, s_m, q_filt, noise, j, 128);
-                if (!float_near_abs_eps_array((INTFLOAT *)dst0, (INTFLOAT *)dst1, EPS, 128 * 2))
-                    fail();
+                for (k = 0; k < FF_ARRAY_ELEMS(m_maxes); k++) {
+                    memcpy(dst0, ref, 128 * 2 * sizeof(INTFLOAT));
+                    memcpy(dst1, ref, 128 * 2 * sizeof(INTFLOAT));
+                    call_ref(dst0, s_m, q_filt, noise, j, m_maxes[k]);
+                    call_new(dst1, s_m, q_filt, noise, j, m_maxes[k]);
+                    if (!float_near_abs_eps_array((INTFLOAT *)dst0, (INTFLOAT *)dst1, EPS, 128 * 2))
+                        fail();
+                }
                 bench_new(dst1, s_m, q_filt, noise, j, 128);
             }
         }
