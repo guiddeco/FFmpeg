@@ -1,3 +1,30 @@
+# Ubuntu 22.04 only ships SRT 1.4.x (libsrt1.4-openssl), which is affected by
+# CVE-2026-55869 (stack overflow in KMREQ/KMRSP handling, fixed in SRT 1.5.6).
+# ffmpeg/ffprobe must be linked against this SRT build (libsrt.so.1.5).
+FROM ubuntu:22.04 AS srt-build
+
+ARG SRT_VERSION=1.5.6
+ARG SRT_SHA256=2c4980c2c4cfd142d21b829d939dc51db9c6628af5967fff62fd7290769569c7
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl cmake make g++ pkg-config libssl-dev
+RUN curl -fsSL -o /tmp/srt.tar.gz \
+        "https://github.com/Haivision/srt/archive/refs/tags/v${SRT_VERSION}.tar.gz" \
+    && echo "${SRT_SHA256}  /tmp/srt.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/srt.tar.gz -C /tmp \
+    && cmake -S "/tmp/srt-${SRT_VERSION}" -B /tmp/srt-build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DENABLE_ENCRYPTION=ON \
+        -DUSE_ENCLIB=openssl \
+        -DENABLE_SHARED=ON \
+        -DENABLE_STATIC=OFF \
+        -DENABLE_APPS=OFF \
+        -DENABLE_UNITTESTS=OFF \
+    && cmake --build /tmp/srt-build -j"$(nproc)" \
+    && DESTDIR=/srt-install cmake --install /tmp/srt-build
+
 FROM ubuntu:22.04
 
 # Set the working directory to the current directory
@@ -57,8 +84,9 @@ RUN apt-get install -y librubberband2
 RUN apt-get install -y libsamplerate0
 RUN apt-get install -y libsoxr0
 RUN apt-get install -y libspeex1
-RUN apt-get install -y libsrt1.4-openssl
 RUN apt-get install -y libssl3
+COPY --from=srt-build /srt-install/usr/local/lib/libsrt.so* /usr/local/lib/
+RUN ldconfig
 RUN apt-get install -y libtasn1-6
 RUN apt-get install -y libtheora0
 RUN apt-get install -y libunistring2
