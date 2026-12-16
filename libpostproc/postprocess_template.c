@@ -3337,7 +3337,7 @@ static void RENAME(postProcess)(const uint8_t src[], int srcStride, uint8_t dst[
     }
 
 #if TEMPLATE_PP_MMX
-    for(i=0; i<57; i++){
+    for(i=0; i<FF_ARRAY_ELEMS(c.mmxDcOffset); i++){
         int offset= ((i*c.ppMode.baseDcDiff)>>8) + 1;
         int threshold= offset*2 + 1;
         c.mmxDcOffset[i]= 0x7F - offset;
@@ -3512,8 +3512,9 @@ static void RENAME(postProcess)(const uint8_t src[], int srcStride, uint8_t dst[
                 QP = QPptr[(x+qp_index*BLOCK_SIZE)>>qpHShift];
                 nonBQP = nonBQPptr[(x+qp_index*BLOCK_SIZE)>>qpHShift];
             if(!isColor){
-                QP= (QP* QPCorrecture + 256*128)>>16;
-                nonBQP= (nonBQP* QPCorrecture + 256*128)>>16;
+                /* nonBQP indexes the 64-entry mmxDcOffset/mmxDcThreshold tables */
+                QP    = av_clip((QP    * (int64_t)QPCorrecture + 256*128) >> 16, 0, 63);
+                nonBQP= av_clip((nonBQP* (int64_t)QPCorrecture + 256*128) >> 16, 0, 63);
                 yHistogram[(srcBlock+qp_index*8)[srcStride*12 + 4]]++;
             }
             c.QP_block[qp_index] = QP;
