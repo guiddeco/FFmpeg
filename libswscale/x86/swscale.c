@@ -412,7 +412,9 @@ av_cold void ff_sws_init_swscale_x86(SwsContext *c)
     switch (filtersize) { \
     case 4:  ASSIGN_SCALE_FUNC2(hscalefn, 4, opt1, opt2); break; \
     case 8:  ASSIGN_SCALE_FUNC2(hscalefn, 8, opt1, opt2); break; \
-    default: ASSIGN_SCALE_FUNC2(hscalefn, X, opt1, opt2); break; \
+    default: if (!((filtersize) & 3)) \
+                 ASSIGN_SCALE_FUNC2(hscalefn, X, opt1, opt2); \
+             break; \
     }
 #define ASSIGN_VSCALEX_FUNC(vscalefn, opt, do_16_case, condition_8bit) \
 switch(c->dstBpc){ \
@@ -479,8 +481,9 @@ switch(c->dstBpc){ \
     switch (filtersize) { \
     case 4:  ASSIGN_SCALE_FUNC2(hscalefn, 4, opt1, opt2); break; \
     case 8:  ASSIGN_SCALE_FUNC2(hscalefn, 8, opt1, opt2); break; \
-    default: if (filtersize & 4) ASSIGN_SCALE_FUNC2(hscalefn, X4, opt1, opt2); \
-             else                ASSIGN_SCALE_FUNC2(hscalefn, X8, opt1, opt2); \
+    default: if ((filtersize) & 3) break; \
+             if ((filtersize) & 4) ASSIGN_SCALE_FUNC2(hscalefn, X4, opt1, opt2); \
+             else                  ASSIGN_SCALE_FUNC2(hscalefn, X8, opt1, opt2); \
              break; \
     }
     if (EXTERNAL_SSE2(cpu_flags)) {
@@ -574,7 +577,7 @@ switch(c->dstBpc){ \
 #define ASSIGN_AVX2_SCALE_FUNC(hscalefn, filtersize) \
     switch (filtersize) { \
     case 4:  hscalefn = ff_hscale8to15_4_avx2; break; \
-    default:  hscalefn = ff_hscale8to15_X4_avx2; break; \
+    default: if (!((filtersize) & 3)) hscalefn = ff_hscale8to15_X4_avx2; break; \
              break; \
     }
 
