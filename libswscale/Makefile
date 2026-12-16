@@ -27,5 +27,6 @@ SLIBOBJS-$(HAVE_GNU_WINDRES) += swscaleres.o
 
 TESTPROGS = colorspace                                                  \
             floatimg_cmp                                                \
+            hscale_bounds                                               \
             pixdesc_query                                               \
             swscale                                                     \
